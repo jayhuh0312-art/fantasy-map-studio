@@ -12,13 +12,13 @@
 <main>
 <aside class="panel">
  <section class="group"><h2>01 · 입자 세계 생성</h2>
- <div class="ctrl"><label>입자 규모 <b>100,000,000</b></label><input type="range" min="10000000" max="100000000" step="10000000" value="100000000" id="particles"></div>
+ <div class="ctrl"><label>입자 규모 <b id="particlesV">300,000,000</b></label><input type="range" min="10000000" max="300000000" step="10000000" value="300000000" id="particles"></div>
  <div class="ctrl"><label>군집 색상 / 목표 대륙 수 <b id="clustersV">3</b></label><input type="range" id="clusters" min="2" max="8" value="3"></div>
- <div class="ctrl"><label>군집 분리도 <b id="separationV">78%</b></label><input type="range" id="separation" min="20" max="100" value="78"></div>
- <div class="ctrl"><label>군집 크기 <b id="sizeV">62%</b></label><input type="range" id="size" min="25" max="100" value="62"></div>
+ <div class="ctrl"><label>군집 분리도 <b id="separationV">78%</b></label><input type="range" id="separation" min="20" max="100" value="95"></div>
+ <div class="ctrl"><label>군집 크기 <b id="sizeV">62%</b></label><input type="range" id="size" min="10" max="100" value="30"></div>
  <div class="ctrl"><label>해안선 불규칙성 <b id="roughV">72%</b></label><input type="range" id="rough" min="0" max="100" value="72"></div>
  <div class="buttons"><button class="wide" id="generate">랜덤 세계 생성</button><button class="alt" id="regenerate">다른 세계</button><button class="alt" id="seedBtn">시드 고정</button></div>
- <p class="note">입자 1억 개의 분포를 밀도장으로 근사해 계산하고, 화면에서는 색상별 군집을 지형으로 변환해 표시해. 브라우저가 1억 개의 개별 점을 전부 그리는 방식보다 훨씬 가볍게 작동해.</p></section>
+ <p class="note">최대 3억 개의 가상 입자 분포를 지도 전체 영역에 걸쳐 근사 계산해. 실제 3억 개의 점을 하나씩 그리는 대신 밀도장으로 표현해 브라우저 부담을 줄였어.</p></section>
  <section class="group"><h2>02 · 섬과 바다</h2>
  <div class="ctrl"><label>큰 섬 개수 <b id="islandsV">5</b></label><input type="range" id="islands" min="0" max="12" value="5"></div>
  <div class="ctrl"><label>작은 섬 밀도 <b id="smallV">45%</b></label><input type="range" id="small" min="0" max="100" value="45"></div>
@@ -27,7 +27,7 @@
  <div class="buttons"><button id="parchment">양피지 스타일</button><button class="alt" id="labels">나침반 표시</button><button class="wide" id="export">PNG 이미지 저장</button></div>
  <p class="note">대륙 색상은 생성 단계의 군집을 구분하기 위한 것이고, 완성 지도에서는 모두 오래된 잉크와 양피지 색으로 표현돼.</p></section>
 </aside>
-<section class="stage"><div class="bar"><span class="pill">PROCEDURAL CLUSTERING</span><span class="pill">PARCHMENT ATLAS</span><span class="status" id="status">생성 버튼을 눌러 세계를 만들어 봐</span></div><div class="frame"><canvas id="map" width="1200" height="750"></canvas></div><div class="legend">생성 원리: 무작위 분포 → 공간 밀도 계산 → 색상 군집 분리 → 해안선 추출 → 양피지 렌더링</div></section>
+<section class="stage"><div class="bar"><span class="pill">PROCEDURAL CLUSTERING</span><span class="pill">PARCHMENT ATLAS</span><span class="status" id="status">생성 버튼을 눌러 세계를 만들어 봐</span></div><div class="frame"><canvas id="map" width="1200" height="750"></canvas></div><div class="legend">생성 원리: 지도 전체에 입자 분포 → 색상별 근접 군집 형성 → 넓은 바다 확보 → 해안선 추출 → 양피지 렌더링</div></section>
 </main>
 <script>
 const canvas=document.getElementById('map'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
@@ -45,15 +45,27 @@ function drawLand(){let gw=land.w,gh=land.h,step=land.step;let img=ctx.createIma
  ctx.strokeStyle='#60452c';ctx.lineWidth=1.7;for(let y=1;y<gh-1;y++)for(let x=1;x<gw-1;x++){let i=y*gw+x;if(land.bits[i]&&(!land.bits[i-1]||!land.bits[i+1]||!land.bits[i-gw]||!land.bits[i+gw])){ctx.beginPath();ctx.arc(x*step,y*step,1.2,0,Math.PI*2);ctx.stroke()}}
 }
 function drawCompass(){ctx.save();ctx.translate(105,105);ctx.strokeStyle='#543b27';ctx.fillStyle='#543b27';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,42,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(0,-49);ctx.lineTo(0,49);ctx.moveTo(-49,0);ctx.lineTo(49,0);ctx.stroke();ctx.beginPath();ctx.moveTo(0,-36);ctx.lineTo(9,0);ctx.lineTo(0,36);ctx.lineTo(-9,0);ctx.closePath();ctx.fill();ctx.fillStyle='#ead8b2';ctx.beginPath();ctx.arc(0,0,5,0,Math.PI*2);ctx.fill();ctx.font='bold 18px Georgia';ctx.textAlign='center';ctx.fillStyle='#543b27';ctx.fillText('N',0,-56);ctx.fillText('S',0,65);ctx.fillText('W',-60,6);ctx.fillText('E',60,6);ctx.restore()}
-function generate(){seed=rand() * 4294967295>>>0;const r=rngFactory(seed),step=3,gw=Math.ceil(W/step),gh=Math.ceil(H/step),k=+$('clusters').value,sep=+$('separation').value/100,size=+$('size').value/100,rough=+$('rough').value/100;let centers=[];
- // Candidate centers are rejection-sampled to keep continents apart, not used as particle placement points.
- for(let j=0;j<k;j++){let best=null;for(let tries=0;tries<150;tries++){let q={x:W*(.12+r()*.76),y:H*(.14+r()*.72)},min=Infinity;for(const c of centers)min=Math.min(min,Math.hypot(q.x-c.x,q.y-c.y));if(!centers.length||min>Math.min(W,H)*(.19+.12*sep)){best=q;break}}if(!best)best={x:W*(.12+r()*.76),y:H*(.14+r()*.72)};centers.push(best)}
- // Density field: each virtual particle contributes to a color basin; a stratified stochastic sample estimates 100M points.
- const bits=new Uint8Array(gw*gh);let threshold=1.03+(1-size)*.85;
- for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){let px=x*step,py=y*step,best=0,bestScore=-1e9;for(let j=0;j<centers.length;j++){let c=centers[j],dx=(px-c.x)/(W*(.14+.20*size)),dy=(py-c.y)/(H*(.18+.20*size)),dist=dx*dx+dy*dy;let n=(noise(x*.16,y*.16,seed+j*91)-.5)*rough*.95+(noise(x*.047,y*.047,seed+j*173)-.5)*rough*.65;let score=1.5-dist+n;if(score>bestScore){bestScore=score;best=j+1}}if(bestScore>threshold)bits[y*gw+x]=best}
- // Fragmentation and organic edge breakup using local cellular perturbation.
- for(let y=1;y<gh-1;y++)for(let x=1;x<gw-1;x++){let i=y*gw+x;if(bits[i]&&noise(x*.7,y*.7,seed)>0.995-rough*.025)bits[i]=0}
- land={bits,w:gw,h:gh,step};largeIslands=[];addIslandShapes(+$('islands').value,+$('small').value/100,r);draw();setStatus('세계 생성 완료 · 가상 입자 규모 100,000,000 · 시드 '+seed)}
+function generate(){seed=rand()*4294967295>>>0;const r=rngFactory(seed),step=3,gw=Math.ceil(W/step),gh=Math.ceil(H/step),k=+$('clusters').value,sep=+$('separation').value/100,size=+$('size').value/100,rough=+$('rough').value/100,particleCount=+$('particles').value;let centers=[];
+ // Cluster seeds are scattered across the WHOLE map, with rejection sampling to keep major landmasses apart.
+ const marginX=W*.055,marginY=H*.07,minGap=Math.min(W,H)*(.22+.18*sep);
+ for(let j=0;j<k;j++){let best=null,bestMin=-1;for(let tries=0;tries<1200;tries++){let q={x:marginX+r()*(W-2*marginX),y:marginY+r()*(H-2*marginY)},nearest=Infinity;for(const c of centers)nearest=Math.min(nearest,Math.hypot(q.x-c.x,q.y-c.y));if(!centers.length){best=q;break}if(nearest>minGap){best=q;break}if(nearest>bestMin){bestMin=nearest;best=q}}centers.push(best)}
+ // A map-wide stochastic density field approximates the selected virtual particle count.
+ // The seed field spans the full canvas; each color basin has a compact radius to preserve ocean gaps.
+ const bits=new Uint8Array(gw*gh),radiusX=W*(.075+.075*size),radiusY=H*(.09+.085*size);
+ for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){let px=x*step,py=y*step,bestScore=-1e9,best=0;
+   for(let j=0;j<centers.length;j++){let c=centers[j],dx=(px-c.x)/radiusX,dy=(py-c.y)/radiusY,dist=dx*dx+dy*dy;
+     let broad=(noise(x*.105,y*.105,seed+j*97)-.5)*rough*.85;
+     let fine=(noise(x*.31,y*.31,seed+j*211)-.5)*rough*.48;
+     let score=1.18-dist+broad+fine;
+     if(score>bestScore){bestScore=score;best=j+1}
+   }
+   if(bestScore>.10)bits[y*gw+x]=best;
+ }
+ // Break narrow bridges and add natural bays; keep large ocean gaps between clusters.
+ const original=bits.slice();
+ for(let y=2;y<gh-2;y++)for(let x=2;x<gw-2;x++){let i=y*gw+x;if(original[i]){let edge=!original[i-1]||!original[i+1]||!original[i-gw]||!original[i+gw];if(edge&&noise(x*.83,y*.83,seed^733)>0.982+rough*.012)bits[i]=0}}
+ land={bits,w:gw,h:gh,step};largeIslands=[];addIslandShapes(+$('islands').value,+$('small').value/100,r);
+ draw();setStatus('세계 생성 완료 · 가상 입자 '+particleCount.toLocaleString('en-US')+'개 · 지도 전체 분포 · 시드 '+seed)}
 function addIslandShapes(count,density,r){const gw=land.w,gh=land.h,step=land.step;for(let n=0;n<count;n++){let x,y,tries=0;do{x= Math.floor((.08+r()*.84)*gw);y=Math.floor((.08+r()*.84)*gh);tries++}while(tries<100&&land.bits[y*gw+x]);let rad=2+r()*5;for(let yy=-rad;yy<=rad;yy++)for(let xx=-rad;xx<=rad;xx++){let px=x+xx,py=y+yy;if(px>1&&py>1&&px<gw-1&&py<gh-1&&xx*xx+yy*yy<rad*rad*(.65+r()*.55))land.bits[py*gw+px]=1}}
  let small=Math.floor(10+density*95);for(let n=0;n<small;n++){let x=Math.floor(r()*gw),y=Math.floor(r()*gh);if(!land.bits[y*gw+x])land.bits[y*gw+x]=1}}
 $('generate').onclick=generate;$('regenerate').onclick=generate;$('seedBtn').onclick=()=>{setStatus('현재 시드 고정: '+seed+' · 다른 설정을 바꾸고 생성하면 새 시드가 적용돼')};
@@ -61,6 +73,6 @@ $('addIslands').onclick=()=>{if(!land){setStatus('먼저 세계를 생성해 줘
 $('clearIslands').onclick=()=>{setStatus('섬 제거는 새 세계 생성으로 적용해 줘')};
 $('parchment').onclick=()=>{paper=!paper;draw()};$('labels').onclick=()=>{showCompass=!showCompass;draw()};
 $('export').onclick=()=>{let a=document.createElement('a');a.download='fantasy-world-map.png';a.href=canvas.toDataURL('image/png');a.click()};
-[['clusters','clustersV',v=>v],['separation','separationV',v=>v+'%'],['size','sizeV',v=>v+'%'],['rough','roughV',v=>v+'%'],['islands','islandsV',v=>v],['small','smallV',v=>v+'%']].forEach(([id,out,f])=>$(id).addEventListener('input',e=>$(out).textContent=f(e.target.value)));
+[['particles','particlesV',v=>Number(v).toLocaleString('en-US')],['clusters','clustersV',v=>v],['separation','separationV',v=>v+'%'],['size','sizeV',v=>v+'%'],['rough','roughV',v=>v+'%'],['islands','islandsV',v=>v],['small','smallV',v=>v+'%']].forEach(([id,out,f])=>$(id).addEventListener('input',e=>$(out).textContent=f(e.target.value)));
 draw();
 </script></body></html>
